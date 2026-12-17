@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>図面と3Dパース</title>
+<meta name="claude:search" content="寸法を入力すると、平面図・4面の立面図・2面の断面図・配置図・3Dパースが同時にでき、A3の図面枠に割り付けた図面一式（表紙・建築概要、配置図、各階平面図、立面図、断面図、求積図・採光換気計算表、仕上表、建具表、基礎伏図・土台伏図・床伏図・小屋伏図・軸組図、壁量計算・四分割法・N値計算・柱の小径、耐力壁と接合金物の配置図、電気設備図、給排水衛生設備図、換気設備図とシックハウス換気計算）をPDF・SVG・DXF（Shift_JIS）・ZIPで書き出せる住宅の作図ツール。敷地の座標、道路、用途地域、既存建物を入れると、建ぺい率・容積率、敷地の座標求積、居室ごとの採光補正係数と有効採光面積、換気面積を計算し、道路斜線と北側斜線を断面図に描く。白い製図用紙に黒い壁と朱色の寸法線という見た目で、簡易CADや確認申請図の下書きツールに近い。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f2efe9,#16181b);--paper:light-dark(#ffffff,#1f2226);--ink:light-dark(#1b1b1b,#ece8e1);--ink2:light-dark(#5d5a55,#a9a49c);--acc:light-dark(#b5301b,#ff7a5c);--line:light-dark(#d9d4cb,#33373d);--wall2:light-dark(#4a4a4a,#9a958d);--r-ldk:light-dark(#f4ead9,#3a3226);--r-wet:light-dark(#e2eef3,#24333b);--r-ent:light-dark(#ebe7df,#2e2c28);--r-st:light-dark(#ecebe8,#2a2b2d);--r-rm:light-dark(#f7f3ea,#2b2925);--bar:light-dark(#1f2328,#0d0f11)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 'Noto Sans JP',system-ui,sans-serif;overflow-x:clip}
+header{background:var(--bar);color:#f2efe9;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px max(16px,3vw)}
+h1{font-size:clamp(22px,3vw,32px);line-height:1.05;margin:0 auto 0 0;font-weight:700;letter-spacing:.01em}
+h1 small{display:block;font-size:13px;font-weight:400;color:#b8b2a8;margin-top:4px}
+header select,header button{font:inherit;font-size:16px;min-height:44px;border-radius:8px;border:1px solid #4a4f57;background:#2b3037;color:#f2efe9;padding:0 12px}
+header select{max-width:240px}
+header button.pri{background:#b5301b;border-color:#b5301b;font-weight:700}
+header button:disabled{opacity:.4}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+@media(min-width:980px){main{grid-template-columns:minmax(0,1fr) 400px;height:calc(100vh - 68px)}main>section{overflow:auto}aside{overflow:auto;border-left:1px solid var(--line)}}
+section.view{padding:12px max(16px,2vw) 20px;display:flex;flex-direction:column;gap:10px}
+.tabs{display:flex;gap:4px;border-bottom:2px solid var(--ink);overflow-x:auto;scrollbar-width:thin}
+.tabs button{white-space:nowrap;font:inherit;font-weight:700;background:none;border:0;color:var(--ink2);padding:10px 14px;min-height:44px;border-radius:8px 8px 0 0}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+.row,#sub,#exp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sep{width:10px}
+.chip,.sm{font:inherit;font-size:15px;min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.chip.add{border-style:dashed}
+.sm{border-radius:8px}
+.sm.pri2{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+.sm.danger{color:var(--acc);margin-top:10px}
+.file{display:inline-flex;align-items:center;position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+#stage{position:relative;background:var(--paper);border:1px solid var(--line);border-radius:4px;height:clamp(340px,62vh,860px);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:24px 24px;background-position:-1px -1px}
+#stage>div{position:absolute;inset:0}
+#planBox{background:#fff;padding:6px}
+#planBox svg{width:100%;height:100%;display:block;user-select:none;-webkit-user-select:none}
+#selp{position:absolute;left:8px;bottom:8px;max-width:min(560px,calc(100% - 16px));background:var(--paper);border:1px solid var(--line);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.18);padding:10px 40px 10px 12px;display:flex;flex-direction:column;gap:8px;z-index:5;max-height:60%;overflow:auto}
+#selp[hidden]{display:none}
+#selp .sg{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+#selp .f input,#selp .f select{width:100%}
+#selp .cl{position:absolute;right:6px;top:6px;min-width:32px;min-height:32px;border-radius:16px;border:1px solid var(--line);background:var(--paper);font-size:18px;line-height:1}
+#selp .sm.danger{margin-top:0}
+#selp .cl{width:32px;height:32px}
+#selp .hint{font-size:13px;color:var(--ink2)}
+select.chip{appearance:auto;-webkit-appearance:menulist;padding-right:8px}
+
+#glBox canvas{width:100%!important;height:100%!important;display:block;touch-action:none}
+.ph{display:grid;place-items:center;height:100%;color:var(--ink2);padding:20px;text-align:center}
+#stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px 16px;border-top:2px solid var(--ink);padding-top:10px}
+#stats b{display:block;font-size:clamp(24px,3vw,34px);line-height:1.1;font-variant-numeric:tabular-nums}
+#stats span{font-size:13px;color:var(--ink2)}
+#warn{margin:0;padding:10px 14px 10px 30px;border-left:4px solid var(--acc);background:var(--paper);color:var(--acc);font-size:14px}
+#msg{min-height:1.5em;margin:0;font-size:14px;color:var(--acc)}
+.note{font-size:13px;color:var(--ink2);margin:0}
+aside{background:var(--paper);padding:6px max(16px,2vw) 28px}
+aside h2{font-size:20px;margin:22px 0 8px;line-height:1.2}
+aside h3{font-size:16px;margin:18px 0 6px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.f{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--ink2)}
+.f.wide{grid-column:1/-1}
+.f input,.f select{font:inherit;font-size:16px;min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);width:100%;font-variant-numeric:tabular-nums}
+.list{display:flex;flex-direction:column;gap:8px}
+.it{border:1px solid var(--line);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;position:relative}
+details.fin summary{font-size:13px;color:var(--ink2);cursor:pointer;padding:2px 0}details.fin[open] summary{margin-bottom:6px}
+.it>.x{position:absolute;top:6px;right:6px}
+.ih{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:6px;align-items:end}
+.ih .f.wide{grid-column:1/3}
+.x{width:44px;height:40px;border-radius:8px;border:1px solid var(--line);background:none;color:var(--acc);font-size:20px}
+.hint{font-size:13px;color:var(--ink2);margin:0 0 6px}
+@media(max-width:600px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.it:has(>.x){padding-right:56px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>図面と3Dパース<small>寸法を入れると平面図・立面図・断面図・配置図・3DとA3の図面一式が同時にできます</small></h1>
+  <select id="planSel" aria-label="案を選ぶ"></select>
+  <button id="newBtn">新しい案</button>
+  <button id="undo" disabled aria-label="元に戻す">元に戻す</button>
+  <button id="redo" disabled aria-label="やり直す">やり直す</button>
+  <button id="saveBtn" class="pri">保存</button>
+</header>
+<main>
+<section class="view">
+  <nav class="tabs"><button data-tab="plan" class="on">平面図</button><button data-tab="elev">立面図</button><button data-tab="sec">断面図</button><button data-tab="site">配置図</button><button data-tab="str">構造図</button><button data-tab="eq">設備図</button><button data-tab="3d">3Dパース</button><button data-tab="sheet">図面一式</button></nav>
+  <div id="sub"></div>
+  <div id="stage"><div id="planBox"></div><section id="selp" hidden></section><div id="glBox" hidden><div class="ph">3Dを準備しています</div></div></div>
+  <div id="exp"></div>
+  <p id="msg" role="status"></p>
+  <div id="stats"></div>
+  <ul id="warn" hidden></ul>
+  <p class="note">平面図と設備図は、図の上をさわって選ぶと動かせます。部屋は角や辺の丸をドラッグして大きさを変え、家具は↻で回せます。2本指（マウスはホイール）で拡大縮小、何もない所をドラッグで図を動かせます。</p>
+  <p class="note">最初に入っている「サンプル住宅 増築案（例）」の部屋割り・窓・敷地・既存建物・用途地域は、試しに置いた仮の値です。寸法はすべてmm、壁は壁芯で描きます。採光は令20条の採光補正係数で計算しています。図面一式は意匠・構造（壁量計算などの仕様規定）・設備の下書きとして使えます。荷重や仕様の値は目安で、省エネの図書、付近見取図、許容応力度計算、設計者の記名は含みません。申請前に建築士と確認検査機関の確認を受けてください。</p>
+</section>
+<aside id="ed"></aside>
+</main>
